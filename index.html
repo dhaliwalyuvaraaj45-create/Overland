@@ -5,7 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-<meta name="theme-color" content="#ffffff" />
+<meta name="theme-color" content="#1f8a4c" />
+<link rel="manifest" href="manifest.webmanifest" />
+<link rel="apple-touch-icon" href="icon.png" />
+<link rel="icon" href="icon.png" />
 <title>Overland — Offroad Trails & Scenic Drives</title>
 <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
@@ -480,9 +483,10 @@ async function tryEndpoint(u,q,ms){
   } finally { clearTimeout(to); }
 }
 async function overpass(q){
-  for(let pass=0;pass<3;pass++){
-    for(const u of OVERPASS){ try{ return await tryEndpoint(u,q); }catch(e){ /* next mirror */ } }
-    if(pass<2){ document.getElementById("toast").innerHTML='<span class="spin"></span>Servers busy — retrying…'; await new Promise(r=>setTimeout(r,2500)); }
+  // Race all mirrors at once; first valid JSON wins. Retry the race once if all fail.
+  for(let pass=0;pass<2;pass++){
+    try{ return await Promise.any(OVERPASS.map(u=>tryEndpoint(u,q,10000))); }
+    catch(e){ if(pass===0){ document.getElementById("toast").innerHTML='<span class="spin"></span>Servers busy — retrying…'; await new Promise(r=>setTimeout(r,2000)); } }
   }
   throw new Error("all-overpass-down");}
 function stitch(segs){ // join line segments sharing endpoints into whole routes
@@ -740,6 +744,8 @@ function snapSheet(n){snapName=n;sheet.classList.add("anim");
 })();
 // failsafe: never trap the user on the splash
 setTimeout(()=>document.getElementById("splash").classList.add("hide"),2500);
+// install as a real app: always-fresh when online, launches offline
+if("serviceWorker"in navigator){addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));}
 </script>
 </body>
 </html>
