@@ -1,0 +1,730 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="theme-color" content="#ffffff" />
+<title>Overland — Offroad Trails & Scenic Drives</title>
+<link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<style>
+  :root{
+    --ink:#132018; --sub:#64776c; --faint:#93a39a;
+    --line:#e7ece7; --line2:#dde4dd;
+    --bg:#f3f6f2; --card:#ffffff; --card2:#f7faf7;
+    --accent:#1f8a4c; --accent-d:#136636; --accent-soft:#e6f4ec;
+    --easy:#2f9e5b; --mod:#dd922a; --hard:#d24e38;
+    --shadow:0 6px 22px rgba(20,40,28,.14); --shadow-s:0 2px 8px rgba(20,40,28,.10);
+    --r:18px;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);overflow:hidden;
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;
+    -webkit-font-smoothing:antialiased}
+  button{font-family:inherit}
+  #map{position:absolute;inset:0}
+  .maplibregl-ctrl-bottom-right{margin-bottom:6px}
+  .maplibregl-ctrl-attrib{font-size:9px;opacity:.65}
+  .maplibregl-ctrl-group{border-radius:12px!important;overflow:hidden;box-shadow:var(--shadow-s)!important}
+
+  /* ---------- TOP ---------- */
+  #top{position:absolute;top:0;left:0;right:0;z-index:6;pointer-events:none;
+    padding:calc(env(safe-area-inset-top) + 8px) 12px 0}
+  .topbar{display:flex;gap:10px;align-items:center;pointer-events:auto}
+  .brand{display:flex;align-items:center;gap:9px;background:#fffffff2;backdrop-filter:blur(12px);
+    border:1px solid var(--line);border-radius:16px;padding:8px 13px 8px 9px;box-shadow:var(--shadow-s)}
+  .logo{width:30px;height:30px;border-radius:9px;background:linear-gradient(135deg,var(--accent),#2fa7d6);
+    display:flex;align-items:center;justify-content:center;font-size:17px}
+  .brand h1{font-size:16px;margin:0;font-weight:800;letter-spacing:-.2px}
+  .brand small{color:var(--sub);font-size:10.5px;display:block;margin-top:-1px;font-weight:600}
+  .search{flex:1;display:flex;align-items:center;gap:8px;background:#fffffff2;backdrop-filter:blur(12px);
+    border:1px solid var(--line);border-radius:16px;padding:0 12px;height:46px;box-shadow:var(--shadow-s)}
+  .search input{border:0;outline:0;background:transparent;font-size:15px;width:100%;color:var(--ink)}
+  .search .ic{color:var(--faint);font-size:16px}
+
+  .seg{margin-top:10px;display:inline-flex;gap:0;background:#fffffff2;backdrop-filter:blur(12px);
+    border:1px solid var(--line);border-radius:14px;padding:4px;pointer-events:auto;box-shadow:var(--shadow-s)}
+  .seg button{border:0;background:transparent;color:var(--sub);font-weight:700;font-size:13.5px;
+    padding:9px 15px;border-radius:10px;display:flex;gap:6px;align-items:center}
+  .seg button.on{background:var(--accent);color:#fff;box-shadow:0 2px 8px rgba(31,138,76,.35)}
+
+  /* ---------- SIDE FABS ---------- */
+  #side{position:absolute;right:12px;top:calc(env(safe-area-inset-top) + 150px);z-index:6;
+    display:flex;flex-direction:column;gap:9px}
+  .fab{width:48px;height:48px;border-radius:14px;border:1px solid var(--line);background:#fffffff5;
+    backdrop-filter:blur(10px);color:var(--ink);font-size:18px;font-weight:700;display:flex;
+    align-items:center;justify-content:center;box-shadow:var(--shadow-s)}
+  .fab.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+  .fab small{font-size:9px;font-weight:800;letter-spacing:.3px}
+
+  /* ---------- SEARCH-HERE PILL ---------- */
+  #searchHere{position:absolute;left:50%;transform:translateX(-50%);z-index:6;
+    top:calc(env(safe-area-inset-top) + 150px);background:var(--accent);color:#fff;border:0;
+    font-weight:800;font-size:13.5px;padding:11px 18px;border-radius:30px;box-shadow:var(--shadow);
+    display:flex;gap:7px;align-items:center}
+  #searchHere[hidden]{display:none}
+  #offlineBadge{position:absolute;left:12px;z-index:6;top:calc(env(safe-area-inset-top) + 150px);
+    background:#132018;color:#fff;font-size:11px;font-weight:700;padding:7px 11px;border-radius:20px;display:none;align-items:center;gap:6px}
+  #offlineBadge.show{display:flex}
+
+  /* ---------- BOTTOM SHEET ---------- */
+  #sheet{position:absolute;left:0;right:0;bottom:0;z-index:7;height:90vh;background:var(--card);
+    border-top-left-radius:22px;border-top-right-radius:22px;box-shadow:0 -8px 30px rgba(20,40,28,.18);
+    transform:translateY(calc(90vh - var(--peek,132px)));transition:transform .32s cubic-bezier(.22,.9,.3,1);
+    display:flex;flex-direction:column;touch-action:none}
+  #sheet.anim{transition:transform .32s cubic-bezier(.22,.9,.3,1)}
+  .grip-wrap{padding:9px 0 2px;display:flex;justify-content:center}
+  .grip{width:40px;height:5px;border-radius:3px;background:#cdd7cf}
+  .sheet-head{padding:4px 16px 10px;display:flex;flex-direction:column;gap:10px}
+  .sheet-title{display:flex;align-items:center;justify-content:space-between}
+  .sheet-title .count{font-weight:800;font-size:17px;letter-spacing:-.3px}
+  .sheet-title .count span{color:var(--sub);font-weight:600;font-size:13px}
+  .chips{display:flex;gap:7px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+  .chips::-webkit-scrollbar{display:none}
+  .chip{flex:none;border:1px solid var(--line2);background:var(--card);color:var(--sub);
+    font-weight:700;font-size:12.5px;padding:7px 13px;border-radius:20px}
+  .chip.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+  .list{overflow-y:auto;padding:2px 12px 24px;flex:1;-webkit-overflow-scrolling:touch}
+
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);
+    padding:13px;margin-bottom:10px;display:flex;gap:12px;align-items:center;box-shadow:var(--shadow-s)}
+  .card:active{background:var(--card2)}
+  .thumb{width:52px;height:52px;border-radius:13px;flex:none;display:flex;align-items:center;justify-content:center;
+    font-size:23px;background:var(--accent-soft);position:relative}
+  .thumb .dbar{position:absolute;left:0;bottom:0;width:100%;height:4px;border-radius:0 0 13px 13px}
+  .card .info{flex:1;min-width:0}
+  .card .nm{font-weight:750;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.2px}
+  .card .meta{color:var(--sub);font-size:12.5px;margin-top:4px;display:flex;gap:9px;flex-wrap:wrap;align-items:center}
+  .dot{width:3px;height:3px;border-radius:50%;background:var(--faint)}
+  .diff{font-weight:800;font-size:11.5px}
+  .diff.easy{color:var(--easy)} .diff.moderate{color:var(--mod)} .diff.hard{color:var(--hard)}
+  .fav{font-size:20px;color:#c9d3cb;padding:5px 2px}
+  .fav.on{color:var(--hard)}
+  .empty{color:var(--sub);text-align:center;padding:36px 24px;font-size:14px;line-height:1.6}
+  .empty b{color:var(--ink)}
+
+  /* ---------- DETAIL ---------- */
+  #detail{position:absolute;inset:0;z-index:9;background:var(--bg);transform:translateY(100%);
+    transition:transform .32s cubic-bezier(.22,.9,.3,1);display:flex;flex-direction:column}
+  #detail.open{transform:translateY(0)}
+  #detailMap{height:40vh;width:100%;background:#dfe6df}
+  .d-top{position:absolute;top:0;left:0;right:0;z-index:2;display:flex;justify-content:space-between;
+    padding:calc(env(safe-area-inset-top) + 10px) 12px 10px}
+  .iconbtn{width:42px;height:42px;border-radius:13px;background:#ffffffee;backdrop-filter:blur(8px);
+    border:1px solid var(--line);color:var(--ink);font-size:19px;display:flex;align-items:center;justify-content:center;box-shadow:var(--shadow-s)}
+  .d-body{flex:1;overflow-y:auto;margin-top:-22px;border-radius:22px 22px 0 0;background:var(--bg);
+    position:relative;z-index:1;padding:20px 16px calc(env(safe-area-inset-bottom) + 96px);-webkit-overflow-scrolling:touch}
+  .d-body h2{margin:0 0 5px;font-size:23px;letter-spacing:-.5px;font-weight:800}
+  .d-sub{color:var(--sub);font-size:13.5px;margin-bottom:16px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:20px}
+  .stat{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:13px 8px;text-align:center;box-shadow:var(--shadow-s)}
+  .stat .v{font-size:18px;font-weight:800;letter-spacing:-.3px}
+  .stat .l{color:var(--sub);font-size:10.5px;margin-top:3px;text-transform:uppercase;letter-spacing:.5px;font-weight:700}
+  .section-t{font-size:12.5px;color:var(--sub);font-weight:800;text-transform:uppercase;letter-spacing:.6px;margin:6px 2px 9px}
+  #elevWrap{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 10px 8px;margin-bottom:20px;box-shadow:var(--shadow-s)}
+  #elevCanvas{width:100%;height:160px;display:block}
+  .elev-legend{display:flex;justify-content:space-between;color:var(--sub);font-size:11.5px;padding:6px 4px 0;font-weight:600}
+  .detail-rows{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:4px 14px;box-shadow:var(--shadow-s)}
+  .drow{display:flex;justify-content:space-between;padding:12px 0;border-bottom:1px solid var(--line);font-size:14px}
+  .drow:last-child{border-bottom:0}
+  .drow .k{color:var(--sub)} .drow .v{font-weight:700;text-align:right}
+  .d-actions{position:absolute;left:0;right:0;bottom:0;z-index:3;display:flex;gap:10px;
+    padding:12px 14px calc(env(safe-area-inset-bottom) + 12px);background:linear-gradient(#f3f6f200,#f3f6f2 36%)}
+  .btn{flex:1;border:0;border-radius:15px;padding:16px;font-weight:800;font-size:15.5px;display:flex;
+    gap:8px;align-items:center;justify-content:center;letter-spacing:-.2px}
+  .btn.primary{background:var(--accent);color:#fff;box-shadow:0 4px 14px rgba(31,138,76,.35)}
+  .btn.ghost{background:var(--card);color:var(--ink);border:1px solid var(--line2);flex:0 0 auto;padding:16px 20px;box-shadow:var(--shadow-s)}
+
+  /* ---------- MODAL (offline / layers) ---------- */
+  .modal{position:absolute;inset:0;z-index:12;background:rgba(10,20,14,.4);display:none;align-items:flex-end}
+  .modal.open{display:flex}
+  .modal .inner{background:var(--card);width:100%;border-radius:22px 22px 0 0;padding:8px 18px calc(env(safe-area-inset-bottom) + 20px);box-shadow:0 -8px 30px rgba(0,0,0,.25)}
+  .modal h3{font-size:18px;margin:12px 2px 4px;letter-spacing:-.3px}
+  .modal p{color:var(--sub);font-size:13px;margin:0 2px 14px;line-height:1.5}
+  .lyr{display:flex;gap:10px;margin-bottom:14px}
+  .lyr button{flex:1;border:2px solid var(--line2);background:var(--card);border-radius:14px;padding:12px;
+    font-weight:700;font-size:13.5px;display:flex;flex-direction:column;gap:6px;align-items:center;color:var(--ink)}
+  .lyr button.on{border-color:var(--accent);background:var(--accent-soft)}
+  .lyr .em{font-size:22px}
+  .prog{height:10px;background:var(--line);border-radius:6px;overflow:hidden;margin:6px 0 10px}
+  .prog>i{display:block;height:100%;width:0;background:var(--accent);transition:width .2s}
+  .mbtn{width:100%;border:0;border-radius:14px;padding:15px;font-weight:800;font-size:15px;background:var(--accent);color:#fff;margin-top:4px}
+  .mbtn.sec{background:var(--card);color:var(--ink);border:1px solid var(--line2)}
+  .store-row{display:flex;justify-content:space-between;align-items:center;font-size:13.5px;color:var(--sub);padding:10px 2px}
+
+  /* ---------- DRIVE ---------- */
+  #drive{position:absolute;inset:0;z-index:20;background:#0a140d;color:#fff;display:none;flex-direction:column;
+    text-align:center;padding:env(safe-area-inset-top) 20px env(safe-area-inset-bottom)}
+  #drive.on{display:flex}
+  #drive .dv-top{display:flex;justify-content:space-between;align-items:center;padding:16px 4px}
+  #drive .exit{background:#18281d;border:1px solid #273a2d;color:#fff;border-radius:13px;padding:13px 17px;font-size:16px;font-weight:800}
+  #drive .dv-main{flex:1;display:flex;flex-direction:column;justify-content:center;gap:4px}
+  #drive .dv-to{color:#8fa697;font-size:16px;text-transform:uppercase;letter-spacing:2px;font-weight:700}
+  #drive .dv-name{font-size:31px;font-weight:850;line-height:1.1;padding:0 10px}
+  #drive .dv-dist{font-size:78px;font-weight:900;color:var(--easy);line-height:1;margin-top:10px;letter-spacing:-2px}
+  #drive .dv-dist small{font-size:27px;color:#8fa697;font-weight:800}
+  #drive .dv-dir{font-size:21px;color:#cdebd8;font-weight:700;margin-top:4px}
+  #drive .dv-big{background:var(--accent);color:#fff;border:0;border-radius:18px;padding:23px;font-size:21px;font-weight:850;margin-bottom:8px}
+
+  /* ---------- TOAST ---------- */
+  #toast{position:absolute;left:50%;bottom:160px;transform:translateX(-50%);z-index:30;background:#132018f2;
+    color:#fff;padding:12px 19px;border-radius:30px;font-size:13.5px;opacity:0;transition:opacity .25s;
+    pointer-events:none;max-width:84%;text-align:center;box-shadow:var(--shadow);font-weight:600}
+  #toast.show{opacity:1}
+  .spin{width:15px;height:15px;border:2.5px solid #ffffff44;border-top-color:#fff;border-radius:50%;
+    display:inline-block;animation:sp .7s linear infinite;vertical-align:-2px;margin-right:7px}
+  @keyframes sp{to{transform:rotate(360deg)}}
+  .splash{position:absolute;inset:0;z-index:50;background:var(--bg);display:flex;flex-direction:column;
+    align-items:center;justify-content:center;gap:14px;transition:opacity .4s}
+  .splash.hide{opacity:0;pointer-events:none}
+  .splash .lg{width:68px;height:68px;border-radius:20px;background:linear-gradient(135deg,var(--accent),#2fa7d6);
+    display:flex;align-items:center;justify-content:center;font-size:36px;box-shadow:var(--shadow)}
+  .splash h1{margin:0;font-size:24px;font-weight:850;letter-spacing:-.5px}
+  .splash p{margin:0;color:var(--sub);font-size:13px}
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<div id="top">
+  <div class="topbar">
+    <div class="brand"><div class="logo">🧭</div><div><h1>Overland</h1><small>trails &amp; scenic drives</small></div></div>
+    <div class="search"><span class="ic">⌕</span><input id="placeSearch" placeholder="Search a place…" enterkeyhint="search" /></div>
+  </div>
+  <div class="seg">
+    <button id="tabTrails" class="on" onclick="setMode('trails')">⛰️ Trails</button>
+    <button id="tabScenic" onclick="setMode('scenic')">🌄 Scenic</button>
+    <button id="tabSaved" onclick="setMode('saved')">❤️ Saved</button>
+  </div>
+</div>
+
+<div id="side">
+  <button class="fab" title="My location" onclick="locateMe()">◎</button>
+  <button class="fab" id="btn3d" title="3D" onclick="toggle3D()"><small>3D</small></button>
+  <button class="fab" title="Map layers" onclick="openModal('layers')">◍</button>
+  <button class="fab" title="Offline" onclick="openModal('offline')">⤓</button>
+</div>
+
+<button id="searchHere" hidden onclick="searchHere()">⟳ Search this area</button>
+<div id="offlineBadge">⚡ Offline — showing saved &amp; downloaded</div>
+
+<div id="sheet" class="anim">
+  <div class="grip-wrap" id="grip"><div class="grip"></div></div>
+  <div class="sheet-head">
+    <div class="sheet-title"><div class="count" id="count">Find trails near you</div></div>
+    <div class="chips" id="chips">
+      <button class="chip on" data-f="all" onclick="setFilter('all',this)">All</button>
+      <button class="chip" data-f="easy" onclick="setFilter('easy',this)">🟢 Easy</button>
+      <button class="chip" data-f="moderate" onclick="setFilter('moderate',this)">🟡 Moderate</button>
+      <button class="chip" data-f="hard" onclick="setFilter('hard',this)">🔴 Hard</button>
+    </div>
+  </div>
+  <div class="list" id="list">
+    <div class="empty">Tap <b>◎</b> to center on your location, then <b>⟳ Search this area</b> to load nearby routes.</div>
+  </div>
+</div>
+
+<div id="detail">
+  <div id="detailMap"></div>
+  <div class="d-top">
+    <button class="iconbtn" onclick="closeDetail()">‹</button>
+    <button class="iconbtn" id="dFav" onclick="toggleFavCurrent()">♡</button>
+  </div>
+  <div class="d-body">
+    <h2 id="dName">—</h2>
+    <div class="d-sub" id="dSub">—</div>
+    <div class="stats">
+      <div class="stat"><div class="v" id="sLen">—</div><div class="l">Length</div></div>
+      <div class="stat"><div class="v" id="sGain">—</div><div class="l">Elev gain</div></div>
+      <div class="stat"><div class="v" id="sDiff">—</div><div class="l">Difficulty</div></div>
+    </div>
+    <div class="section-t">Elevation profile</div>
+    <div id="elevWrap"><canvas id="elevCanvas"></canvas>
+      <div class="elev-legend"><span id="elLo">—</span><span id="elHi">—</span></div></div>
+    <div class="section-t">Details</div>
+    <div class="detail-rows" id="dRows"></div>
+  </div>
+  <div class="d-actions">
+    <button class="btn primary" id="dGo" onclick="directionsCurrent()">➤ Directions</button>
+    <button class="btn ghost" onclick="driveMode()">🚗 Drive</button>
+  </div>
+</div>
+
+<!-- layers modal -->
+<div class="modal" id="mLayers" onclick="if(event.target===this)closeModal()">
+  <div class="inner">
+    <div class="grip-wrap"><div class="grip"></div></div>
+    <h3>Map style</h3><p>Pick the base map. Satellite is best for spotting tracks; Topo shows contour lines and trail names.</p>
+    <div class="lyr">
+      <button id="lySat" class="on" onclick="setLayer('sat')"><span class="em">🛰️</span>Satellite</button>
+      <button id="lyTopo" onclick="setLayer('topo')"><span class="em">🗺️</span>Topo</button>
+    </div>
+    <button class="mbtn sec" onclick="closeModal()">Done</button>
+  </div>
+</div>
+
+<!-- offline modal -->
+<div class="modal" id="mOffline" onclick="if(event.target===this)closeModal()">
+  <div class="inner">
+    <div class="grip-wrap"><div class="grip"></div></div>
+    <h3>Offline maps</h3>
+    <p id="offDesc">Download the map you're looking at now. Pan/zoom to the area you'll explore, then download so it works with no signal. Your saved trails are already offline.</p>
+    <div class="prog" id="offProgWrap" style="display:none"><i id="offProg"></i></div>
+    <div id="offStatus" style="font-size:13px;color:var(--sub);margin:0 2px 10px"></div>
+    <button class="mbtn" id="offDownload" onclick="downloadArea()">⤓ Download this area</button>
+    <div class="store-row"><span id="storeUsed">Stored: —</span><button class="chip" onclick="clearTiles()">Clear cache</button></div>
+    <button class="mbtn sec" onclick="closeModal()">Done</button>
+  </div>
+</div>
+
+<div id="drive">
+  <div class="dv-top"><div style="font-weight:850;font-size:18px">🧭 Drive Mode</div>
+    <button class="exit" onclick="exitDrive()">✕ Exit</button></div>
+  <div class="dv-main">
+    <div class="dv-to">heading to</div>
+    <div class="dv-name" id="dvName">—</div>
+    <div class="dv-dist" id="dvDist">—<small> km</small></div>
+    <div class="dv-dir" id="dvDir">—</div>
+  </div>
+  <button class="dv-big" onclick="directionsCurrent()">➤ Open turn-by-turn</button>
+</div>
+
+<div id="toast"></div>
+<div class="splash" id="splash">
+  <div class="lg">🧭</div><h1>Overland</h1><p>loading your map…</p>
+</div>
+
+<script>
+/* ===================== DATA / IDB ===================== */
+const DB_NAME="overland",STORE="tiles";
+let _db=null, _idbOK=null;   // _idbOK: null=unknown, false=blocked
+function idb(){return new Promise((res,rej)=>{ if(_db)return res(_db);
+  if(_idbOK===false)return rej("no-idb");
+  try{ const r=indexedDB.open(DB_NAME,1);
+    r.onupgradeneeded=()=>{const d=r.result; if(!d.objectStoreNames.contains(STORE))d.createObjectStore(STORE);};
+    r.onsuccess=()=>{_db=r.result;_idbOK=true;res(_db)}; r.onerror=()=>{_idbOK=false;rej(r.error)};
+  }catch(e){_idbOK=false;rej(e);} });}
+function idbAvail(){ return _idbOK!==false; }
+async function idbGet(k){ try{const d=await idb();return await new Promise((res)=>{const t=d.transaction(STORE).objectStore(STORE).get(k);
+  t.onsuccess=()=>res(t.result);t.onerror=()=>res(null);});}catch(e){return null;} }
+async function idbPut(k,v){ try{const d=await idb();return await new Promise((res)=>{const t=d.transaction(STORE,"readwrite").objectStore(STORE).put(v,k);
+  t.onsuccess=()=>res(1);t.onerror=()=>res(0);});}catch(e){return 0;} }
+async function idbCount(){ try{const d=await idb();return await new Promise((res)=>{const t=d.transaction(STORE).objectStore(STORE).count();
+  t.onsuccess=()=>res(t.result);t.onerror=()=>res(0);});}catch(e){return 0;} }
+async function idbClear(){ try{const d=await idb();return await new Promise((res)=>{const t=d.transaction(STORE,"readwrite").objectStore(STORE).clear();
+  t.onsuccess=()=>res(1);t.onerror=()=>res(0);});}catch(e){return 0;} }
+
+/* ===================== TILE SOURCES ===================== */
+// Direct URLs = normal online display (bulletproof, no storage dependency).
+// ol:// scheme = read a tile from the offline cache (used only when offline).
+const URLS={
+  sat:["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"],
+  ref:["https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}"],
+  topo:["https://a.tile.opentopomap.org/{z}/{x}/{y}.png","https://b.tile.opentopomap.org/{z}/{x}/{y}.png","https://c.tile.opentopomap.org/{z}/{x}/{y}.png"],
+  dem:["https://elevation-tiles-prod.s3.amazonaws.com/terrarium/{z}/{x}/{y}.png"]
+};
+function realUrl(u){
+  const p=u.replace("ol://","").split("/"); const kind=p[0],z=p[1],x=p[2],y=p[3].split(".")[0];
+  if(kind==="sat")  return `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`;
+  if(kind==="ref")  return `https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/${z}/${y}/${x}`;
+  if(kind==="topo") return `https://a.tile.opentopomap.org/${z}/${x}/${y}.png`;
+  if(kind==="dem")  return `https://elevation-tiles-prod.s3.amazonaws.com/terrarium/${z}/${x}/${y}.png`;
+  return u;
+}
+// Offline reader: serve a stored tile; if missing, fetch once (and cache) when online.
+maplibregl.addProtocol("ol", async (params)=>{
+  const hit=await idbGet(params.url);
+  if(hit) return {data:hit};
+  if(!navigator.onLine) throw new Error("offline-miss");
+  const resp=await fetch(realUrl(params.url));
+  if(!resp.ok) throw new Error("tile "+resp.status);
+  const buf=await resp.arrayBuffer(); idbPut(params.url,buf); return {data:buf};
+});
+let offlineMode=false;
+function applyOffline(off){ offlineMode=off;
+  const set=(m)=>{ if(!m||!m.getSource)return;
+    try{m.getSource("sat")&&m.getSource("sat").setTiles(off?["ol://sat/{z}/{x}/{y}"]:URLS.sat);}catch(e){}
+    try{m.getSource("ref")&&m.getSource("ref").setTiles(off?["ol://ref/{z}/{x}/{y}"]:URLS.ref);}catch(e){}
+    try{m.getSource("topo")&&m.getSource("topo").setTiles(off?["ol://topo/{z}/{x}/{y}"]:URLS.topo);}catch(e){}
+    try{m.getSource("dem")&&m.getSource("dem").setTiles&&m.getSource("dem").setTiles(off?["ol://dem/{z}/{x}/{y}"]:URLS.dem);}catch(e){}
+  };
+  set(map); if(typeof dMap!=="undefined") set(dMap);
+}
+
+/* ===================== STATE ===================== */
+let mode="trails", filter="all", results=[], current=null, userPos=null, is3D=false, layer="sat";
+let favs=loadFavs();
+const DEMO=[-114.07,51.05];
+
+/* ===================== MAP ===================== */
+const style={version:8,
+  glyphs:"https://fonts.openmaptiles.org/{fontstack}/{range}.pbf",
+  sources:{
+    sat:{type:"raster",tiles:URLS.sat,tileSize:256,maxzoom:19,attribution:"Imagery © Esri"},
+    ref:{type:"raster",tiles:URLS.ref,tileSize:256,maxzoom:19},
+    topo:{type:"raster",tiles:URLS.topo,tileSize:256,maxzoom:17,attribution:"© OpenTopoMap (CC-BY-SA)"},
+    dem:{type:"raster-dem",tiles:URLS.dem,encoding:"terrarium",tileSize:256,maxzoom:14}
+  },
+  layers:[
+    {id:"sat",type:"raster",source:"sat"},
+    {id:"ref",type:"raster",source:"ref",paint:{"raster-opacity":.9}},
+    {id:"topo",type:"raster",source:"topo",layout:{visibility:"none"}},
+    {id:"hill",type:"hillshade",source:"dem",paint:{"hillshade-exaggeration":.35,"hillshade-shadow-color":"#3a4a3a"}}
+  ]};
+
+const map=new maplibregl.Map({container:"map",style,center:DEMO,zoom:10,pitch:0,maxPitch:80,attributionControl:true});
+map.addControl(new maplibregl.NavigationControl({visualizePitch:true}),"bottom-right");
+const geo=new maplibregl.GeolocateControl({positionOptions:{enableHighAccuracy:true},trackUserLocation:true,showUserHeading:true});
+map.addControl(geo,"bottom-right");
+geo.on("geolocate",e=>userPos=[e.coords.longitude,e.coords.latitude]);
+
+map.on("load",()=>{
+  map.addSource("routes",{type:"geojson",data:fc([])});
+  map.addLayer({id:"routes-line",type:"line",source:"routes",layout:{"line-cap":"round","line-join":"round"},
+    paint:{"line-color":["case",["==",["get","sel"],1],"#ffd23f",
+      ["match",["get","diff"],"hard","#d24e38","moderate","#dd922a","#2f9e5b"]],
+      "line-width":["case",["==",["get","sel"],1],7,4.5],
+      "line-opacity":.96}});
+  map.addLayer({id:"routes-case",type:"line",source:"routes",layout:{"line-cap":"round","line-join":"round"},
+    paint:{"line-color":"#ffffff","line-width":["case",["==",["get","sel"],1],10,7],"line-opacity":.5}},"routes-line");
+  map.addSource("pts",{type:"geojson",data:fc([])});
+  map.addLayer({id:"pts-c",type:"circle",source:"pts",
+    paint:{"circle-radius":["case",["==",["get","sel"],1],10,7],
+      "circle-color":["case",["==",["get","sel"],1],"#ffd23f","#2fa7d6"],
+      "circle-stroke-width":2.5,"circle-stroke-color":"#fff"}});
+  map.on("click","routes-line",e=>openById(e.features[0].properties.id));
+  map.on("click","pts-c",e=>openById(e.features[0].properties.id));
+  map.on("moveend",()=>{ if(!navigator.onLine)return; document.getElementById("searchHere").hidden=false; });
+  document.getElementById("splash").classList.add("hide");
+  refreshStore();
+  setTimeout(()=>{ if(navigator.onLine) geo.trigger(); else goOffline(); },700);
+});
+window.addEventListener("online",()=>{document.getElementById("offlineBadge").classList.remove("show");document.getElementById("searchHere").hidden=false;applyOffline(false);});
+window.addEventListener("offline",goOffline);
+function goOffline(){document.getElementById("offlineBadge").classList.add("show");document.getElementById("searchHere").hidden=true;
+  applyOffline(true); if(mode!=="saved")setMode("saved");}
+
+/* ===================== HELPERS ===================== */
+function fc(f){return{type:"FeatureCollection",features:f}}
+function toast(m,hold){const t=document.getElementById("toast");t.innerHTML=m;t.classList.add("show");
+  clearTimeout(t._t);if(!hold)t._t=setTimeout(()=>t.classList.remove("show"),2600);}
+function hideToast(){document.getElementById("toast").classList.remove("show")}
+function rad(d){return d*Math.PI/180}
+function hav(a,b){const R=6371,dLat=rad(b[1]-a[1]),dLon=rad(b[0]-a[0]);
+  const s=Math.sin(dLat/2)**2+Math.cos(rad(a[1]))*Math.cos(rad(b[1]))*Math.sin(dLon/2)**2;
+  return R*2*Math.atan2(Math.sqrt(s),Math.sqrt(1-s));}
+function lineLen(cs){let d=0;for(let i=1;i<cs.length;i++)d+=hav(cs[i-1],cs[i]);return d}
+function centroid(cs){let x=0,y=0;cs.forEach(c=>{x+=c[0];y+=c[1]});return[x/cs.length,y/cs.length]}
+function cap(s){return(s||"").replace(/_/g," ").replace(/\b\w/g,c=>c.toUpperCase())}
+function esc(s){return(s||"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
+
+/* ===================== MODE / FILTER ===================== */
+function setMode(m){mode=m;
+  ["Trails","Scenic","Saved"].forEach(x=>document.getElementById("tab"+x).classList.toggle("on",m===x.toLowerCase()));
+  document.getElementById("chips").style.display = m==="scenic"?"none":"flex";
+  if(m==="saved"){renderSaved();}
+  else{document.getElementById("count").textContent=m==="trails"?"Find trails near you":"Find scenic spots near you";
+    if(navigator.onLine&&(userPos||map.getZoom()>8))searchHere(); else if(!navigator.onLine)toast("Offline — only saved routes available");}
+}
+function setFilter(f,el){filter=f;document.querySelectorAll("#chips .chip").forEach(c=>c.classList.remove("on"));el.classList.add("on");renderList();}
+function shown(){return filter==="all"?results:results.filter(f=>f.diff===filter||!f.isLine&&filter==="all");}
+
+/* ===================== LOCATE / SEARCH ===================== */
+function locateMe(){
+  if(!navigator.geolocation){toast("Location not supported");return;}
+  toast('<span class="spin"></span>Finding your location…',true);
+  navigator.geolocation.getCurrentPosition(p=>{userPos=[p.coords.longitude,p.coords.latitude];
+    map.flyTo({center:userPos,zoom:12,pitch:is3D?60:0}); hideToast();
+    document.getElementById("searchHere").hidden=false; setTimeout(searchHere,500);},
+    ()=>{toast("Couldn't get location — searching the map area");document.getElementById("searchHere").hidden=false;},
+    {enableHighAccuracy:true,timeout:9000});
+}
+function radiusFromView(){const c=map.getCenter(),b=map.getBounds();
+  const r=hav([c.lng,c.lat],[b.getEast(),b.getNorth()])*1000;return Math.min(Math.max(r,4000),45000);}
+async function searchHere(){
+  if(!navigator.onLine){toast("You're offline");return;}
+  if(mode==="saved")return;
+  const c=map.getCenter(),R=Math.round(radiusFromView());
+  document.getElementById("searchHere").hidden=true;
+  toast('<span class="spin"></span>Searching '+(R/1000).toFixed(0)+' km…',true);
+  try{const data=await overpass(mode==="scenic"?scenicQ(c.lat,c.lng,R):trailsQ(c.lat,c.lng,R));
+    results=parseElems(data.elements,[c.lng,c.lat]); hideToast(); renderList(); drawResults();
+    if(!results.length)toast("Nothing tagged here — zoom out and search again"); else snapSheet("half");
+  }catch(e){console.error(e);toast("Search failed — try again");document.getElementById("searchHere").hidden=false;}
+}
+function trailsQ(lat,lon,R){return `[out:json][timeout:30];(
+  way["highway"="track"](around:${R},${lat},${lon});
+  way["4wd_only"](around:${R},${lat},${lon});
+  way["highway"~"unclassified|service"]["surface"~"dirt|gravel|unpaved|ground|sand|earth|fine_gravel|compacted|rock"](around:${R},${lat},${lon});
+  way["highway"~"path|bridleway"]["motor_vehicle"~"yes|permissive"](around:${R},${lat},${lon});
+);out geom 150;`;}
+function scenicQ(lat,lon,R){return `[out:json][timeout:30];(
+  node["tourism"="viewpoint"](around:${R},${lat},${lon});
+  way["tourism"="viewpoint"](around:${R},${lat},${lon});
+  way["scenic"="yes"](around:${R},${lat},${lon});
+  way["highway"]["scenic"="yes"](around:${R},${lat},${lon});
+);out geom 150;`;}
+const OVERPASS=["https://overpass-api.de/api/interpreter","https://overpass.kumi.systems/api/interpreter"];
+async function overpass(q){let err;for(const u of OVERPASS){try{
+  const r=await fetch(u,{method:"POST",body:"data="+encodeURIComponent(q),headers:{"Content-Type":"application/x-www-form-urlencoded"}});
+  if(!r.ok)throw new Error(r.status);return await r.json();}catch(e){err=e}}throw err;}
+function stitch(segs){ // join line segments sharing endpoints into whole routes
+  const key=p=>p[0].toFixed(6)+","+p[1].toFixed(6);
+  const used=new Array(segs.length).fill(false), ends=new Map();
+  segs.forEach((s,i)=>{[[s.coords[0],0],[s.coords[s.coords.length-1],1]].forEach(([p,e])=>{
+    const k=key(p); if(!ends.has(k))ends.set(k,[]); ends.get(k).push({i,e});});});
+  const routes=[];
+  for(let i=0;i<segs.length;i++){ if(used[i])continue; used[i]=true;
+    let coords=segs[i].coords.slice(); const tl=[segs[i].tags];
+    let grew=true;
+    while(grew){grew=false; const tail=coords[coords.length-1]; const c=(ends.get(key(tail))||[]).find(c=>!used[c.i]);
+      if(c){used[c.i]=true; const sc=segs[c.i].coords; coords=coords.concat(c.e===0?sc.slice(1):sc.slice(0,-1).reverse()); tl.push(segs[c.i].tags); grew=true;}}
+    grew=true;
+    while(grew){grew=false; const head=coords[0]; const c=(ends.get(key(head))||[]).find(c=>!used[c.i]);
+      if(c){used[c.i]=true; const sc=segs[c.i].coords; coords=(c.e===1?sc.slice(0,-1):sc.slice(1).reverse()).concat(coords); tl.push(segs[c.i].tags); grew=true;}}
+    routes.push({coords,tl});}
+  return routes;}
+function pickTags(tl){return tl.find(t=>t.name)||tl.find(t=>t["4wd_only"]==="yes")||tl[0]||{};}
+function topName(tl){const c={};let best=null,bn=0;tl.forEach(t=>{if(t.name){c[t.name]=(c[t.name]||0)+1;if(c[t.name]>bn){bn=c[t.name];best=t.name;}}});return best;}
+function parseElems(els,from){
+  const nodes=[],segs=[];
+  for(const el of els){
+    if(el.type==="way"&&el.geometry&&el.geometry.length>1){segs.push({coords:el.geometry.map(g=>[g.lon,g.lat]),tags:el.tags||{},id:el.id});}
+    else if(el.type==="node"){nodes.push(el);}}
+  const out=[];
+  // stitched line routes
+  for(const r of stitch(segs)){
+    const t=pickTags(r.tl), len=lineLen(r.coords), center=centroid(r.coords);
+    const name=topName(r.tl)||(mode==="scenic"?"Scenic road":prettyTrack(t));
+    if(!topName(r.tl)&&len<0.25)continue; // drop tiny unnamed slivers
+    out.push({id:"w"+r.coords.length+Math.round(center[0]*1e4)+","+Math.round(center[1]*1e4),
+      name,coords:r.coords,center,isLine:true,tags:t,away:hav(from,center),len,gain:null,kind:mode,
+      diff:mode==="scenic"?null:estDiff(len,t)});}
+  // point features (viewpoints)
+  for(const el of nodes){const t=el.tags||{},center=[el.lon,el.lat];
+    out.push({id:"n"+el.id,name:t.name||"Viewpoint",coords:null,center,isLine:false,tags:t,away:hav(from,center),len:0,gain:null,kind:mode,diff:null});}
+  out.sort((a,b)=>a.away-b.away);return out.slice(0,60);}
+function prettyTrack(t){if(t["4wd_only"]==="yes")return"4WD Track";if(t.tracktype)return"Track "+t.tracktype.replace("grade"," G");
+  if(t.surface)return cap(t.surface)+" Track";return"Unnamed Trail";}
+function estDiff(len,t){let s=0;if(t["4wd_only"]==="yes")s+=2;
+  const g={grade1:0,grade2:1,grade3:2,grade4:3,grade5:4}[t.tracktype];if(g!=null)s+=g;
+  if(["rock","sand","ground","earth"].includes(t.surface))s+=1;
+  if(len>12)s+=2;else if(len>5)s+=1;return s>=4?"hard":s>=2?"moderate":"easy";}
+
+/* ===================== LIST ===================== */
+function renderList(){const el=document.getElementById("list"),data=shown();
+  document.getElementById("count").innerHTML=results.length+' <span>'+(mode==="scenic"?"scenic spots":"trails")+' nearby</span>';
+  if(!data.length){el.innerHTML='<div class="empty">'+(results.length?"No "+filter+" routes here. Try a different filter.":"Nothing loaded. Move the map and tap <b>⟳ Search this area</b>.")+'</div>';return;}
+  el.innerHTML=data.map(card).join("");}
+function card(f){const icon=f.kind==="scenic"?"🌄":(f.tags["4wd_only"]==="yes"?"🚙":"⛰️");
+  const col=f.diff==="hard"?"var(--hard)":f.diff==="moderate"?"var(--mod)":"var(--easy)";
+  const dbar=f.isLine?`<span class="dbar" style="background:${col}"></span>`:"";
+  const diff=f.diff?`<span class="dot"></span><span class="diff ${f.diff}">${cap(f.diff)}</span>`:"";
+  const len=f.isLine?`${f.len.toFixed(1)} km`:"viewpoint";
+  return `<div class="card" onclick="openById('${f.id}')">
+    <div class="thumb">${icon}${dbar}</div>
+    <div class="info"><div class="nm">${esc(f.name)}</div>
+      <div class="meta"><span>${f.away.toFixed(1)} km away</span><span class="dot"></span><span>${len}</span>${diff}</div></div>
+    <div class="fav ${favs[f.id]?"on":""}" onclick="event.stopPropagation();toggleFav('${f.id}',this)">${favs[f.id]?"♥":"♡"}</div>
+  </div>`;}
+
+/* ===================== DRAW ===================== */
+function drawResults(selId){if(!map.getSource("routes"))return;const lines=[],pts=[];
+  for(const f of results){const sel=f.id===selId?1:0;
+    if(f.isLine)lines.push({type:"Feature",properties:{id:f.id,diff:f.diff||"easy",sel},geometry:{type:"LineString",coordinates:f.coords}});
+    else pts.push({type:"Feature",properties:{id:f.id,sel},geometry:{type:"Point",coordinates:f.center}});}
+  map.getSource("routes").setData(fc(lines));map.getSource("pts").setData(fc(pts));}
+
+/* ===================== DETAIL ===================== */
+let dMap=null;
+function openById(id){const f=results.find(x=>x.id===id)||favList().find(x=>x.id===id);if(!f)return;current=f;
+  drawResults(id);
+  document.getElementById("dName").textContent=f.name;
+  document.getElementById("dSub").innerHTML=(f.kind==="scenic"?"🌄 Scenic spot":"🚙 Offroad")+' <span class="dot"></span> '+f.away.toFixed(1)+" km away";
+  document.getElementById("sLen").textContent=f.isLine?f.len.toFixed(1)+" km":"—";
+  document.getElementById("sDiff").textContent=f.diff?cap(f.diff):"—";
+  document.getElementById("sGain").textContent="…";
+  document.getElementById("dRows").innerHTML=detailRows(f.tags);
+  const on=!!favs[f.id];document.getElementById("dFav").textContent=on?"♥":"♡";document.getElementById("dFav").style.color=on?"var(--hard)":"";
+  document.getElementById("detail").classList.add("open");
+  if(!dMap){dMap=new maplibregl.Map({container:"detailMap",style,center:f.center,zoom:13,pitch:58,attributionControl:false});
+    dMap.on("load",()=>{dMap.setTerrain({source:"dem",exaggeration:1.4});
+      dMap.addSource("dsel",{type:"geojson",data:fc([])});
+      dMap.addLayer({id:"dsel-l",type:"line",source:"dsel",layout:{"line-cap":"round"},paint:{"line-color":"#ffd23f","line-width":5}});
+      dMap.addLayer({id:"dsel-p",type:"circle",source:"dsel",paint:{"circle-radius":9,"circle-color":"#ffd23f","circle-stroke-width":3,"circle-stroke-color":"#fff"}});
+      drawDetailGeom(f);});
+  }else setTimeout(()=>{dMap.resize();drawDetailGeom(f);},60);
+  loadElevation(f);}
+function drawDetailGeom(f){if(!dMap.getSource("dsel"))return;
+  if(f.isLine){dMap.getSource("dsel").setData(fc([{type:"Feature",properties:{},geometry:{type:"LineString",coordinates:f.coords}}]));
+    const b=f.coords.reduce((a,c)=>[[Math.min(a[0][0],c[0]),Math.min(a[0][1],c[1])],[Math.max(a[1][0],c[0]),Math.max(a[1][1],c[1])]],[[180,90],[-180,-90]]);
+    try{dMap.fitBounds(b,{padding:60,pitch:58,duration:600});}catch(e){}}
+  else{dMap.getSource("dsel").setData(fc([{type:"Feature",properties:{},geometry:{type:"Point",coordinates:f.center}}]));dMap.flyTo({center:f.center,zoom:14,pitch:58});}}
+function detailRows(t){const rows=[];
+  if(t.surface)rows.push(["Surface",cap(t.surface)]);
+  if(t.tracktype)rows.push(["Track grade",t.tracktype.replace("grade","Grade ")]);
+  if(t["4wd_only"]==="yes")rows.push(["Access","4WD only"]);
+  if(t.smoothness)rows.push(["Smoothness",cap(t.smoothness)]);
+  if(t.sac_scale)rows.push(["Hiking grade",cap(t.sac_scale)]);
+  if(t.ele)rows.push(["Elevation",t.ele+" m"]);
+  if(t.operator)rows.push(["Operator",t.operator]);
+  if(!rows.length)return '<div class="drow"><span class="k">Source</span><span class="v">OpenStreetMap</span></div>';
+  return rows.map(r=>`<div class="drow"><span class="k">${r[0]}</span><span class="v">${esc(r[1])}</span></div>`).join("");}
+function closeDetail(){document.getElementById("detail").classList.remove("open");drawResults();}
+
+/* ===================== ELEVATION ===================== */
+async function loadElevation(f){const canvas=document.getElementById("elevCanvas"),ctx=canvas.getContext("2d");
+  const dpr=window.devicePixelRatio||1,w=canvas.clientWidth,h=160;canvas.width=w*dpr;canvas.height=h*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.clearRect(0,0,w,h);ctx.fillStyle="#64776c";ctx.font="13px -apple-system,sans-serif";ctx.fillText("Loading elevation…",10,26);
+  if(f.elev&&f.elevDist){drawElev(ctx,w,h,f.elevDist,f.elev);document.getElementById("sGain").textContent=Math.round(f.gain||0)+" m";return;}
+  if(!f.isLine){
+    if(!navigator.onLine){ctx.clearRect(0,0,w,h);ctx.fillStyle="#64776c";ctx.fillText("Offline — elevation unavailable",10,26);return;}
+    try{const r=await fetch(`https://api.open-meteo.com/v1/elevation?latitude=${f.center[1].toFixed(5)}&longitude=${f.center[0].toFixed(5)}`);
+      const j=await r.json(),e=(j.elevation||[])[0];ctx.clearRect(0,0,w,h);ctx.fillStyle="#132018";ctx.font="15px -apple-system";
+      ctx.fillText(e!=null?Math.round(e)+" m elevation":"—",10,30);}catch(e){}return;}
+  if(!navigator.onLine){ctx.clearRect(0,0,w,h);ctx.fillStyle="#64776c";ctx.fillText("Offline — save this route while online for its profile",10,26);return;}
+  const pts=sample(f.coords,80);
+  try{const lats=pts.map(p=>p[1].toFixed(5)).join(","),lons=pts.map(p=>p[0].toFixed(5)).join(",");
+    const r=await fetch(`https://api.open-meteo.com/v1/elevation?latitude=${lats}&longitude=${lons}`);
+    const j=await r.json(),el=j.elevation||[];if(!el.length)throw 0;
+    const d=[0];for(let i=1;i<pts.length;i++)d.push(d[i-1]+hav(pts[i-1],pts[i]));
+    const gain=el.reduce((a,v,i)=>i?a+Math.max(0,v-el[i-1]):0,0);
+    f.gain=gain;f.elev=el;f.elevDist=d;
+    document.getElementById("sGain").textContent=Math.round(gain)+" m";drawElev(ctx,w,h,d,el);
+  }catch(e){ctx.clearRect(0,0,w,h);ctx.fillStyle="#64776c";ctx.fillText("Elevation unavailable",10,26);document.getElementById("sGain").textContent="—";}}
+function sample(cs,n){if(cs.length<=n)return cs;const o=[],s=(cs.length-1)/(n-1);for(let i=0;i<n;i++)o.push(cs[Math.round(i*s)]);return o;}
+function drawElev(ctx,w,h,d,el){ctx.clearRect(0,0,w,h);const pad={l:8,r:8,t:12,b:20},iw=w-pad.l-pad.r,ih=h-pad.t-pad.b;
+  const lo=Math.min(...el),hi=Math.max(...el),rng=Math.max(hi-lo,10),maxD=d[d.length-1]||1;
+  const x=i=>pad.l+(d[i]/maxD)*iw,y=v=>pad.t+ih-((v-lo)/rng)*ih;
+  const g=ctx.createLinearGradient(0,pad.t,0,pad.t+ih);g.addColorStop(0,"#2f9e5b55");g.addColorStop(1,"#2f9e5b08");
+  ctx.beginPath();ctx.moveTo(x(0),y(el[0]));for(let i=1;i<el.length;i++)ctx.lineTo(x(i),y(el[i]));
+  ctx.lineTo(x(el.length-1),pad.t+ih);ctx.lineTo(x(0),pad.t+ih);ctx.closePath();ctx.fillStyle=g;ctx.fill();
+  ctx.beginPath();ctx.moveTo(x(0),y(el[0]));for(let i=1;i<el.length;i++)ctx.lineTo(x(i),y(el[i]));
+  ctx.strokeStyle="#1f8a4c";ctx.lineWidth=2.5;ctx.lineJoin="round";ctx.stroke();
+  document.getElementById("elLo").textContent="start "+Math.round(lo)+" m";
+  document.getElementById("elHi").textContent=maxD.toFixed(1)+" km · peak "+Math.round(hi)+" m";}
+
+/* ===================== FAVORITES ===================== */
+function loadFavs(){try{return JSON.parse(localStorage.getItem("ol_favs")||"{}")}catch(e){return{}}}
+function saveFavs(){try{localStorage.setItem("ol_favs",JSON.stringify(favs))}catch(e){}}
+function favList(){return Object.values(favs)}
+function toggleFav(id,elm){const f=results.find(x=>x.id===id)||favs[id];if(!f)return;
+  if(favs[id]){delete favs[id];if(elm){elm.textContent="♡";elm.classList.remove("on");}}
+  else{favs[id]={id:f.id,name:f.name,center:f.center,coords:f.coords,isLine:f.isLine,len:f.len,diff:f.diff,tags:f.tags,kind:f.kind,away:f.away,elev:f.elev,elevDist:f.elevDist,gain:f.gain};
+    if(elm){elm.textContent="♥";elm.classList.add("on");}toast("Saved for offline ❤");}
+  saveFavs();}
+function toggleFavCurrent(){if(!current)return;toggleFav(current.id);const on=!!favs[current.id];
+  document.getElementById("dFav").textContent=on?"♥":"♡";document.getElementById("dFav").style.color=on?"var(--hard)":"";}
+function renderSaved(){const l=favList();results=l;
+  document.getElementById("count").innerHTML=l.length+' <span>saved</span>';
+  document.getElementById("chips").style.display="none";
+  const el=document.getElementById("list");
+  if(!l.length){el.innerHTML='<div class="empty">No saved routes yet.<br>Tap the ♡ on any trail to keep it here — saved routes (and their elevation) work <b>offline</b>.</div>';
+    if(map.getSource)drawResults();return;}
+  el.innerHTML=l.map(card).join("");drawResults();}
+
+/* ===================== DIRECTIONS / DRIVE ===================== */
+function directionsCurrent(){if(!current)return;const[lng,lat]=current.center;
+  const apple=/iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent);
+  window.open(apple?`https://maps.apple.com/?daddr=${lat},${lng}&dirflg=d`:`https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}&travelmode=driving`,"_blank");}
+let driveTimer=null,wakeLock=null;
+async function driveMode(){if(!current)return;document.getElementById("drive").classList.add("on");
+  document.getElementById("dvName").textContent=current.name;try{wakeLock=await navigator.wakeLock.request("screen")}catch(e){}
+  updateDrive();driveTimer=setInterval(updateDrive,3000);}
+function updateDrive(){if(!current)return;const dist=userPos?hav(userPos,current.center):current.away;
+  document.getElementById("dvDist").innerHTML=dist.toFixed(1)+'<small> km</small>';
+  if(userPos){const br=bearing(userPos,current.center);document.getElementById("dvDir").textContent=compass(br)+"  ·  "+Math.round(br)+"°";}
+  else document.getElementById("dvDir").textContent="enable location for live distance";}
+function bearing(a,b){const y=Math.sin(rad(b[0]-a[0]))*Math.cos(rad(b[1])),
+  x=Math.cos(rad(a[1]))*Math.sin(rad(b[1]))-Math.sin(rad(a[1]))*Math.cos(rad(b[1]))*Math.cos(rad(b[0]-a[0]));
+  return(Math.atan2(y,x)*180/Math.PI+360)%360;}
+function compass(b){return["N","NE","E","SE","S","SW","W","NW"][Math.round(b/45)%8]}
+function exitDrive(){document.getElementById("drive").classList.remove("on");clearInterval(driveTimer);if(wakeLock){wakeLock.release();wakeLock=null;}}
+
+/* ===================== 3D / LAYERS ===================== */
+function toggle3D(){is3D=!is3D;document.getElementById("btn3d").classList.toggle("on",is3D);
+  if(is3D){if(!map.getTerrain())map.setTerrain({source:"dem",exaggeration:1.4});map.easeTo({pitch:62,duration:800});}
+  else{map.easeTo({pitch:0,bearing:0,duration:800});setTimeout(()=>map.setTerrain(null),850);}}
+function setLayer(l){layer=l;const sat=l==="sat";
+  map.setLayoutProperty("sat","visibility",sat?"visible":"none");
+  map.setLayoutProperty("ref","visibility",sat?"visible":"none");
+  map.setLayoutProperty("topo","visibility",sat?"none":"visible");
+  document.getElementById("lySat").classList.toggle("on",sat);
+  document.getElementById("lyTopo").classList.toggle("on",!sat);}
+
+/* ===================== OFFLINE DOWNLOAD ===================== */
+function lon2t(lon,z){return Math.floor((lon+180)/360*2**z)}
+function lat2t(lat,z){const r=rad(lat);return Math.floor((1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*2**z)}
+function planTiles(){const b=map.getBounds(),z0=Math.max(9,Math.min(14,Math.round(map.getZoom())));
+  const zs=[z0,z0+1,z0+2].filter(z=>z<=16),jobs=[];
+  for(const z of zs){const x1=lon2t(b.getWest(),z),x2=lon2t(b.getEast(),z),y1=lat2t(b.getNorth(),z),y2=lat2t(b.getSouth(),z);
+    for(let x=x1;x<=x2;x++)for(let y=y1;y<=y2;y++){
+      jobs.push(`ol://${layer==="sat"?"sat":"topo"}/${z}/${x}/${y}`);
+      if(layer==="sat")jobs.push(`ol://ref/${z}/${x}/${y}`);
+      if(z<=13)jobs.push(`ol://dem/${z}/${x}/${y}`);}}
+  return jobs;}
+let downloading=false;
+async function downloadArea(){
+  if(downloading)return; if(!navigator.onLine){toast("Connect to the internet to download");return;}
+  if(!idbAvail()){document.getElementById("offStatus").textContent="Offline storage is blocked in this browser. Add Overland to your Home Screen and open it from there to enable downloads.";return;}
+  let jobs=planTiles();
+  if(jobs.length>2600){toast("Area too big — zoom in a little and try again");return;}
+  downloading=true;const btn=document.getElementById("offDownload");btn.textContent="Downloading…";btn.disabled=true;
+  document.getElementById("offProgWrap").style.display="block";
+  const total=jobs.length;let done=0,ok=0;
+  const worker=async()=>{while(jobs.length){const k=jobs.pop();try{const hit=await idbGet(k);
+    if(!hit){const r=await fetch(realUrl(k));if(r.ok){await idbPut(k,await r.arrayBuffer());ok++;}}else ok++;}catch(e){}
+    done++;document.getElementById("offProg").style.width=(done/total*100)+"%";
+    document.getElementById("offStatus").textContent=done+" / "+total+" tiles";}};
+  await Promise.all(Array.from({length:6},worker));
+  downloading=false;btn.textContent="⤓ Download this area";btn.disabled=false;
+  document.getElementById("offStatus").textContent="Saved "+ok+" tiles. This area now works offline.";
+  refreshStore();toast("Area downloaded for offline ✓");}
+async function clearTiles(){await idbClear();refreshStore();toast("Offline cache cleared");}
+async function refreshStore(){const n=await idbCount();let mb="";
+  try{const est=await navigator.storage.estimate();mb=" · "+(est.usage/1048576).toFixed(0)+" MB";}catch(e){}
+  document.getElementById("storeUsed").textContent="Stored: "+n+" tiles"+mb;}
+
+/* ===================== MODALS ===================== */
+function openModal(w){document.getElementById(w==="layers"?"mLayers":"mOffline").classList.add("open");if(w==="offline")refreshStore();}
+function closeModal(){document.querySelectorAll(".modal").forEach(m=>m.classList.remove("open"));}
+
+/* ===================== PLACE SEARCH ===================== */
+document.getElementById("placeSearch").addEventListener("keydown",async e=>{if(e.key!=="Enter")return;
+  const q=e.target.value.trim();if(!q)return;if(!navigator.onLine){toast("Search needs internet");return;}
+  toast('<span class="spin"></span>Finding place…',true);
+  try{const r=await fetch("https://nominatim.openstreetmap.org/search?format=json&limit=1&q="+encodeURIComponent(q));
+    const j=await r.json();if(!j.length){toast("Place not found");return;}
+    hideToast();map.flyTo({center:[+j[0].lon,+j[0].lat],zoom:12,pitch:is3D?60:0});
+    e.target.blur();document.getElementById("searchHere").hidden=false;setTimeout(searchHere,700);}
+  catch(err){toast("Search failed")}});
+
+/* ===================== BOTTOM SHEET DRAG ===================== */
+const sheet=document.getElementById("sheet");
+const SNAP={peek:132,half:Math.round(innerHeight*.48),full:Math.round(innerHeight*.9)};
+let snapName="peek";
+function snapSheet(n){snapName=n;sheet.classList.add("anim");
+  sheet.style.setProperty("--peek",SNAP[n]+"px");
+  sheet.style.transform=`translateY(calc(90vh - ${SNAP[n]}px))`;}
+(function(){let startY=0,startT=0,dragging=false;
+  const grip=document.getElementById("grip");
+  const onStart=y=>{dragging=true;startY=y;startT=curTranslate();sheet.classList.remove("anim");};
+  const onMove=y=>{if(!dragging)return;let t=startT+(y-startY);t=Math.max(innerHeight*.1,Math.min(innerHeight*.9-40,t));
+    sheet.style.transform=`translateY(${t}px)`;};
+  const onEnd=()=>{if(!dragging)return;dragging=false;const t=curTranslate();const open=innerHeight*.9;
+    const shown=open-t;const cand=[["peek",SNAP.peek],["half",SNAP.half],["full",SNAP.full]];
+    cand.sort((a,b)=>Math.abs(a[1]-shown)-Math.abs(b[1]-shown));snapSheet(cand[0][0]);};
+  function curTranslate(){const m=sheet.style.transform.match(/([-\d.]+)px/);return m?+m[1]:innerHeight*.9-SNAP.peek;}
+  grip.addEventListener("touchstart",e=>onStart(e.touches[0].clientY),{passive:true});
+  grip.addEventListener("touchmove",e=>onMove(e.touches[0].clientY),{passive:true});
+  grip.addEventListener("touchend",onEnd);
+  grip.addEventListener("mousedown",e=>{onStart(e.clientY);const mm=ev=>onMove(ev.clientY),mu=()=>{onEnd();removeEventListener("mousemove",mm);removeEventListener("mouseup",mu);};addEventListener("mousemove",mm);addEventListener("mouseup",mu);});
+  snapSheet("peek");
+})();
+// failsafe: never trap the user on the splash
+setTimeout(()=>document.getElementById("splash").classList.add("hide"),2500);
+</script>
+</body>
+</html>
