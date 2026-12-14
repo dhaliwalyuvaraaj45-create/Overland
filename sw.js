@@ -1,9 +1,9 @@
 /* Overland service worker — network-first so updates always show, cache fallback for offline launch. */
-const CACHE = "overland-v1";
+const CACHE = "overland-v2";
 const SHELL = [
   "./", "./index.html", "./icon.png", "./manifest.webmanifest",
-  "https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js",
-  "https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css"
+  "https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.js",
+  "https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.css"
 ];
 self.addEventListener("install", e => {
   self.skipWaiting();
@@ -18,7 +18,7 @@ self.addEventListener("fetch", e => {
   const url = new URL(req.url);
   const h = url.hostname;
   // Map tiles / data APIs: let the page handle them (tiles are cached in IndexedDB separately).
-  if (/arcgisonline|opentopomap|elevation-tiles|overpass|open-meteo|nominatim/.test(h)) return;
+  if (/arcgisonline|opentopomap|elevation-tiles|openfreemap|photon|overpass|open-meteo|nominatim/.test(h)) return;
   // App shell + MapLibre CDN: network-first (fresh when online), fall back to cache (offline launch).
   if (url.origin === location.origin || /unpkg\.com/.test(h)) {
     e.respondWith(
