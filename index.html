@@ -452,7 +452,7 @@ async function searchHere(){
   try{const data=await overpass(mode==="scenic"?scenicQ(c.lat,c.lng,R):trailsQ(c.lat,c.lng,R));
     results=parseElems(data.elements,[c.lng,c.lat]); hideToast(); renderList(); drawResults();
     if(!results.length)toast("Nothing tagged here — zoom out and search again"); else snapSheet("half");
-  }catch(e){console.error(e);toast("Search failed — try again");document.getElementById("searchHere").hidden=false;}
+  }catch(e){console.error(e);toast("Trail servers are busy right now — tap ⟳ Search again in a moment",true);setTimeout(hideToast,4000);document.getElementById("searchHere").hidden=false;}
 }
 function trailsQ(lat,lon,R){return `[out:json][timeout:30];(
   way["highway"="track"](around:${R},${lat},${lon});
@@ -466,10 +466,22 @@ function scenicQ(lat,lon,R){return `[out:json][timeout:30];(
   way["scenic"="yes"](around:${R},${lat},${lon});
   way["highway"]["scenic"="yes"](around:${R},${lat},${lon});
 );out geom 150;`;}
-const OVERPASS=["https://overpass-api.de/api/interpreter","https://overpass.kumi.systems/api/interpreter"];
-async function overpass(q){let err;for(const u of OVERPASS){try{
+const OVERPASS=["https://overpass-api.de/api/interpreter","https://overpass.kumi.systems/api/interpreter",
+  "https://overpass.osm.ch/api/interpreter","https://overpass.openstreetmap.ru/api/interpreter",
+  "https://maps.mail.ru/osm/tools/overpass/api/interpreter"];
+async function tryEndpoint(u,q){
   const r=await fetch(u,{method:"POST",body:"data="+encodeURIComponent(q),headers:{"Content-Type":"application/x-www-form-urlencoded"}});
-  if(!r.ok)throw new Error(r.status);return await r.json();}catch(e){err=e}}throw err;}
+  if(!r.ok)throw new Error(r.status);
+  const txt=await r.text(); const j=JSON.parse(txt);           // throws if server returned an XML/HTML error
+  if(!j||!Array.isArray(j.elements))throw new Error("bad");
+  return j;}
+async function overpass(q){
+  for(let pass=0;pass<2;pass++){
+    const eps=pass===0?OVERPASS:OVERPASS.slice().sort(()=>Math.random()-.5); // reshuffle on retry
+    for(const u of eps){ try{ return await tryEndpoint(u,q); }catch(e){ /* next */ } }
+    if(pass===0){ document.getElementById("toast").innerHTML='<span class="spin"></span>Servers busy — retrying…'; await new Promise(r=>setTimeout(r,2000)); }
+  }
+  throw new Error("all-overpass-down");}
 function stitch(segs){ // join line segments sharing endpoints into whole routes
   const key=p=>p[0].toFixed(6)+","+p[1].toFixed(6);
   const used=new Array(segs.length).fill(false), ends=new Map();
